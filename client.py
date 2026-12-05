@@ -2,12 +2,13 @@ import threading
 from socket import *
 from customtkinter import *
 
-# Статуси: ключ -> (текст, іконка)
+# Статуси: ключ -> (текст, колір крапки)
 STATUSES = {
-    'online': ('Тута', '🟢'),
-    'away': ('Пошел кушать', '🟡'),
-    'dnd': ('Месячные', '🔴'),
+    'online': ('У апарата', '#2ecc71'),
+    'away': ('Пошел кушать', '#f1c40f'),
+    'dnd': ('Месячные', '#e74c3c'),
 }
+UNKNOWN_COLOR = '#95a5a6'  # колір, якщо статус невідомий
 STATUS_PREFIX = '/status:'  # службове повідомлення: "імʼя@/status:away"
 
 
@@ -20,7 +21,7 @@ class MainWindow(CTk):
         set_appearance_mode(self.theme)
 
         self.geometry('400x300')
-        self.title("Крутіе прігрімісты")
+        self.title("Мій чат")
 
         # Меню
         self.menu_frame = CTkFrame(self, width=30, height=300)
@@ -45,23 +46,31 @@ class MainWindow(CTk):
             state='disabled'
         )
 
+        # Кольори для крапок статусів (теги тексту)
+        for key, (_, color) in STATUSES.items():
+            self.chat_field.tag_config(key, foreground=color)
+        self.chat_field.tag_config('unknown', foreground=UNKNOWN_COLOR)
+
         # Поле вводу
         self.message_entry = CTkEntry(
             self,
-            placeholder_text='Черкани сюда:',
+            placeholder_text='Введіть повідомлення:',
             height=40
         )
 
         # Кнопка відправки
         self.send_button = CTkButton(
             self,
-            text='подетели маса',
+            text='>',
             width=50,
             height=40,
             command=self.send_message
         )
+
+        # Відправка по Enter
         self.message_entry.bind('<Return>', self.send_message)
         self.message_entry.bind('<KP_Enter>', self.send_message)
+
         self.username = "Gnom"
 
         # Статуси
@@ -105,7 +114,7 @@ class MainWindow(CTk):
 
             self.save_btn = CTkButton(
                 self.menu_frame,
-                text="Сахраняй",
+                text="Зберегти",
                 command=self.change_username
             )
             self.save_btn.pack(pady=5)
@@ -165,7 +174,7 @@ class MainWindow(CTk):
 
         self.user_statuses[self.username] = self.status
         self.send_status()
-        self.add_message(f"{STATUSES[self.status][1]} Ваш статус: {selected_text}")
+        self.add_message(f"Ваш статус: {selected_text}", self.status)
 
     def send_status(self):
         data = f"{self.username}@{STATUS_PREFIX}{self.status}\n"
@@ -175,9 +184,10 @@ class MainWindow(CTk):
         except Exception:
             pass
 
-    def status_icon(self, name):
+    # Ключ статусу користувача (для кольору крапки)
+    def status_key(self, name):
         key = self.user_statuses.get(name)
-        return STATUSES[key][1] if key in STATUSES else '⚪'
+        return key if key in STATUSES else 'unknown'
 
     # Анімація меню
     def show_menu(self):
@@ -220,8 +230,14 @@ class MainWindow(CTk):
         self.after(50, self.adaptive_ui)
 
     # Відображення повідомлення
-    def add_message(self, text):
+    # status_key: 'online' / 'away' / 'dnd' / 'unknown' -> перед текстом буде кольорова крапка
+    def add_message(self, text, status_key=None):
         self.chat_field.configure(state='normal')
+
+        if status_key is not None:
+            self.chat_field.insert('end', '●', status_key)
+            self.chat_field.insert('end', ' ')
+
         self.chat_field.insert('end', text + '\n')
         self.chat_field.configure(state='disabled')
         self.chat_field.see('end')
@@ -233,10 +249,10 @@ class MainWindow(CTk):
 
             if key in STATUSES:
                 self.user_statuses[name] = key
-                text, icon = STATUSES[key]
-                self.add_message(f"{icon} {name} — {text}")
+                text, _ = STATUSES[key]
+                self.add_message(f"{name} — {text}", key)
         else:
-            self.add_message(f"{self.status_icon(name)} {name}: {message}")
+            self.add_message(f"{name}: {message}", self.status_key(name))
 
     # Відправка повідомлення
     def send_message(self, event=None):
